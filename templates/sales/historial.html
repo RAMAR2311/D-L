@@ -51,79 +51,120 @@
     </div>
 
     <!-- UI: Resumen Financiero Dinámico (Tarjetas) -->
-    <div class="col-6 col-md-4 col-lg-2 mb-3">
-        <div class="card card-custom h-100" style="border-left: 5px solid var(--brand-blue) !important;">
-            <div class="card-body py-3 ps-3">
-                <p class="text-muted fw-bold text-uppercase mb-1" style="font-size: 0.75rem;"><i class="fa-solid fa-money-bills me-1"></i> Efectivo</p>
-                <h5 class="fw-bolder m-0" style="color: var(--brand-blue);">${{ (total_efectivo)|cop }}</h5>
+    {% set payment_cards = [
+        {'label': 'Efectivo', 'amount': total_efectivo, 'icon': 'fa-money-bills', 'color': '#0ea5e9', 'bg_soft': 'rgba(14, 165, 233, 0.10)', 'grad': 'linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)'},
+        {'label': 'Nequi', 'amount': total_nequi, 'icon': 'fa-mobile-button', 'color': '#7c3aed', 'bg_soft': 'rgba(124, 58, 237, 0.10)', 'grad': 'linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%)'},
+        {'label': 'Bancolombia', 'amount': total_bancolombia, 'icon': 'fa-building-columns', 'color': '#f97316', 'bg_soft': 'rgba(249, 115, 22, 0.10)', 'grad': 'linear-gradient(135deg, #ffffff 0%, #fff7ed 100%)'},
+        {'label': 'Daviplata', 'amount': total_daviplata, 'icon': 'fa-mobile-screen', 'color': '#ef4444', 'bg_soft': 'rgba(239, 68, 68, 0.10)', 'grad': 'linear-gradient(135deg, #ffffff 0%, #fef2f2 100%)'},
+        {'label': 'Bold', 'amount': total_bold, 'icon': 'fa-credit-card', 'color': '#1d4ed8', 'bg_soft': 'rgba(29, 78, 216, 0.10)', 'grad': 'linear-gradient(135deg, #ffffff 0%, #eff6ff 100%)'},
+        {'label': 'Addi', 'amount': total_addi, 'icon': 'fa-bag-shopping', 'color': '#10b981', 'bg_soft': 'rgba(16, 185, 129, 0.10)', 'grad': 'linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%)'},
+        {'label': 'QR / Llave', 'amount': total_qr_llave, 'icon': 'fa-qrcode', 'color': '#6366f1', 'bg_soft': 'rgba(99, 102, 241, 0.10)', 'grad': 'linear-gradient(135deg, #ffffff 0%, #eef2ff 100%)'}
+    ] %}
+    <div class="col-12 mb-3">
+        <div class="payment-summary-grid">
+            {% for card in payment_cards %}
+            <div class="card card-custom payment-kpi-card h-100 {{ 'is-zero' if (card.amount or 0) == 0 else '' }}"
+                 style="--kpi-color: {{ card.color }}; --kpi-soft: {{ card.bg_soft }}; background: {{ card.grad }} !important;">
+                <div class="payment-kpi-accent"></div>
+                <div class="card-body p-3 d-flex flex-column justify-content-between position-relative">
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                        <span class="payment-kpi-label">{{ card.label }}</span>
+                        <span class="payment-kpi-icon">
+                            <i class="fa-solid {{ card.icon }}"></i>
+                        </span>
+                    </div>
+                    <div class="payment-kpi-amount">
+                        ${{ (card.amount)|cop }}
+                    </div>
+                </div>
             </div>
-        </div>
-    </div>
-    
-    <div class="col-6 col-md-4 col-lg-2 mb-3">
-        <div class="card card-custom h-100" style="border-left: 5px solid #6f42c1 !important;">
-            <div class="card-body py-3 ps-3">
-                <p class="text-muted fw-bold text-uppercase mb-1" style="font-size: 0.75rem;"><i class="fa-solid fa-mobile-button me-1"></i> Nequi</p>
-                <h5 class="fw-bolder m-0" style="color: #6f42c1;">${{ (total_nequi)|cop }}</h5>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-6 col-md-4 col-lg-2 mb-3">
-        <div class="card card-custom h-100" style="border-left: 5px solid #fd7e14 !important;">
-            <div class="card-body py-3 ps-3">
-                <p class="text-muted fw-bold text-uppercase mb-1" style="font-size: 0.75rem;"><i class="fa-solid fa-building-columns me-1"></i> Bancolombia</p>
-                <h5 class="fw-bolder m-0" style="color: #fd7e14;">${{ (total_bancolombia)|cop }}</h5>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-6 col-md-4 col-lg-2 mb-3">
-        <div class="card card-custom h-100" style="border-left: 5px solid #dc3545 !important;">
-            <div class="card-body py-3 ps-3">
-                <p class="text-muted fw-bold text-uppercase mb-1" style="font-size: 0.75rem;"><i class="fa-solid fa-mobile-screen me-1"></i> Daviplata</p>
-                <h5 class="fw-bolder m-0" style="color: #dc3545;">${{ (total_daviplata)|cop }}</h5>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-6 col-md-4 col-lg-2 mb-3">
-        <div class="card card-custom h-100" style="border-left: 5px solid #0056b3 !important;">
-            <div class="card-body py-3 ps-3">
-                <p class="text-muted fw-bold text-uppercase mb-1" style="font-size: 0.75rem;"><i class="fa-solid fa-credit-card me-1"></i> Bold</p>
-                <h5 class="fw-bolder m-0" style="color: #0056b3;">${{ (total_bold)|cop }}</h5>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-6 col-md-4 col-lg-2 mb-3">
-        <div class="card card-custom h-100" style="border-left: 5px solid #20c997 !important;">
-            <div class="card-body py-3 ps-3">
-                <p class="text-muted fw-bold text-uppercase mb-1" style="font-size: 0.75rem;"><i class="fa-solid fa-bag-shopping me-1"></i> Addi</p>
-                <h5 class="fw-bolder m-0" style="color: #20c997;">${{ (total_addi)|cop }}</h5>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-6 col-md-4 col-lg-2 mb-3">
-        <div class="card card-custom h-100" style="border-left: 5px solid #6f42c1 !important;">
-            <div class="card-body py-3 ps-3">
-                <p class="text-muted fw-bold text-uppercase mb-1" style="font-size: 0.75rem;"><i class="fa-solid fa-qrcode me-1"></i> QR / Llave</p>
-                <h5 class="fw-bolder m-0" style="color: #6f42c1;">${{ (total_qr_llave)|cop }}</h5>
-            </div>
+            {% endfor %}
         </div>
     </div>
 
     {% if total_transferencia_legacy > 0 %}
     <div class="col-12 mb-3">
-        <div class="card card-custom h-100" style="border-left: 6px solid var(--brand-pink) !important;">
-            <div class="card-body py-3 ps-3">
-                <p class="text-muted fw-bold text-uppercase mb-1" style="font-size: 0.75rem;"><i class="fa-solid fa-clock-rotate-left me-1"></i> Transf. Históricas</p>
-                <h4 class="fw-bolder m-0" style="color: var(--brand-pink);">${{ (total_transferencia_legacy)|cop }}</h4>
+        <div class="card card-custom payment-kpi-card h-100"
+             style="--kpi-color: var(--brand-pink); --kpi-soft: rgba(233, 30, 99, 0.10); background: linear-gradient(135deg, #ffffff 0%, #fdf2f8 100%) !important;">
+            <div class="payment-kpi-accent"></div>
+            <div class="card-body p-3 d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="payment-kpi-label d-block mb-1">Transf. Históricas</span>
+                    <div class="payment-kpi-amount">${{ (total_transferencia_legacy)|cop }}</div>
+                </div>
+                <span class="payment-kpi-icon">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                </span>
             </div>
         </div>
     </div>
     {% endif %}
+
+    <style>
+        .payment-summary-grid {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 0.75rem;
+        }
+        @media (max-width: 1399.98px) {
+            .payment-summary-grid {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 767.98px) {
+            .payment-summary-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        .payment-kpi-card {
+            position: relative;
+            overflow: hidden;
+            border-radius: 16px !important;
+            transition: transform 0.18s ease, box-shadow 0.18s ease !important;
+        }
+        .payment-kpi-card:hover {
+            transform: translateY(-3px);
+        }
+        .payment-kpi-card.is-zero {
+            opacity: 0.72;
+        }
+        .payment-kpi-card.is-zero:hover {
+            opacity: 1;
+        }
+        .payment-kpi-accent {
+            height: 4px;
+            width: 100%;
+            background: var(--kpi-color);
+        }
+        .payment-kpi-label {
+            font-size: 0.7rem;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: #475569;
+            line-height: 1.2;
+        }
+        .payment-kpi-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--kpi-soft);
+            color: var(--kpi-color);
+            font-size: 0.95rem;
+            flex-shrink: 0;
+        }
+        .payment-kpi-amount {
+            font-size: 1.15rem;
+            font-weight: 800;
+            color: var(--kpi-color);
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.02em;
+            white-space: nowrap;
+        }
+    </style>
     
     <!-- UI: Filtro de Fechas Oculto (Collapsible Bootstrap) -->
     <div class="col-12 mt-2 mb-2 d-print-none">
