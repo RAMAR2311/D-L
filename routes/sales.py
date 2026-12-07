@@ -453,8 +453,9 @@ def historial():
         joinedload(Sale.vendedor),
         selectinload(Sale.detalles).selectinload(SaleDetail.producto),
         selectinload(Sale.detalles).selectinload(SaleDetail.variante),
+        selectinload(Sale.detalles).selectinload(SaleDetail.punto),
         selectinload(Sale.pagos),
-        selectinload(Sale.punto_transacciones)
+        selectinload(Sale.punto_transacciones).joinedload(PuntoTransaction.punto)
     )
     if active_local != 'central':
         local_num = int(active_local)
@@ -527,9 +528,11 @@ def historial():
 
     # Envío al Engine de HTML
     asesores = Asesor.query.filter_by(estado='Activo').order_by(Asesor.nombre.asc()).all()
+    puntos = Punto.query.order_by(Punto.nombre.asc()).all()
     return render_template('sales/historial.html', 
                            ventas=ventas, 
                            asesores=asesores,
+                           puntos=puntos,
                            total_efectivo=total_efectivo,
                            total_nequi=total_nequi,
                            total_bancolombia=total_bancolombia,
@@ -780,6 +783,69 @@ def editar_pago(sale_id):
         flash('Ocurrió un error al actualizar los pagos.', 'danger')
         
     return redirect(url_for('sales_bp.historial'))
+
+
+@sales_bp.route('/cambiar_punto/<int:sale_id>', methods=['POST'])
+@login_required
+@admin_required
+def cambiar_punto(sale_id):
+    venta = Sale.query.get_or_404(sale_id)
+    nuevo_punto_id_str = request.form.get('nuevo_punto_id', '').strip()
+
+    if not nuevo_punto_id_str or not nuevo_punto_id_str.isdigit():
+        flash('Debes seleccionar un Punto válido.', 'danger')
+        return redirect(url_for('sales_bp.historial'))
+
+    nuevo_punto = Punto.query.get(int(nuevo_punto_id_str))
+    if not nuevo_punto:
+        flash('El Punto seleccionado no existe.', 'danger')
+        return redirect(url_for('sales_bp.historial'))
+
+    try:
+        # Actualizar detalles de venta asociados a un Punto (o producto manual)
+        for det in venta.detalles:
+            if det.punto_id is not None or det.nombre_manual:
+                det.punto_id = nuevo_punto.id
+
+        # Actualizar transacciones de cargo de esta venta hacia el nuevo Punto
+        cargos_actualizados = 0
+        for pt in venta.punto_transacciones:
+            if pt.tipo_movimiento == 'cargo':
+                pt.punto_id = nuevo_punto.id
+                cargos_actualizados += 1
+
+        # Si no había cargo creado pero sí detalles con costo manual > 0, crear el cargo
+        if cargos_actualizados == 0:
+            for det in venta.detalles:
+                if det.punto_id == nuevo_punto.id and det.precio_costo_manual and det.precio_costo_manual > 0:
+                    nuevo_cargo = PuntoTransaction(
+                        punto_id=nuevo_punto.id,
+                        sale_id=venta.id,
+                        usuario_id=venta.user_id,
+                        asesor_id=venta.asesor_id,
+                        tipo_movimiento='cargo',
+                        monto=(det.precio_costo_manual * det.cantidad_vendida),
+                        local_id=venta.local_id or 1,
+                        fecha=venta.fecha_venta,
+                        descripcion=f"Venta POS D&L {venta.local_id or 1}: {det.nombre_manual or 'Producto Externo'} ({det.cantidad_vendida} uds)"
+                    )
+                    db.session.add(nuevo_cargo)
+
+        db.session.commit()
+        flash(f'Ticket #{venta.id:05d} reasignado al Punto "{nuevo_punto.nombre}" exitosamente.', 'success')
+    except Exception:
+        db.session.rollback()
+        flash('Ocurrió un error al intentar cambiar el Punto de la venta.', 'danger')
+
+    fecha_inicio = request.form.get('fecha_inicio')
+    fecha_fin = request.form.get('fecha_fin')
+    local_param = request.form.get('local')
+    return redirect(url_for(
+        'sales_bp.historial',
+        fecha_inicio=fecha_inicio if fecha_inicio else None,
+        fecha_fin=fecha_fin if fecha_fin else None,
+        local=local_param if local_param else None
+    ))
 
 
 # Endpoint Catálogo Estricto de solo vista para Operarios (Vista Global Multisede)

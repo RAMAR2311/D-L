@@ -1237,6 +1237,15 @@
                 </div>
                 <div class="modal-body p-4">
                     <div class="mb-3">
+                        <label class="form-label fw-bold small text-muted"><i class="fa-solid fa-store me-1 text-warning"></i>Punto Asignado *</label>
+                        <select name="punto_id" class="form-select bg-light border-0 fw-semibold">
+                            {% for p in puntos %}
+                                <option value="{{ p.id }}" {% if p.id == t.punto_id %}selected{% endif %}>{{ p.nombre }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
                         <label class="form-label fw-bold small text-muted">Descripción / Nota</label>
                         <input type="text" name="descripcion" class="form-control bg-light border-0" value="{{ t.descripcion or '' }}" required>
                     </div>

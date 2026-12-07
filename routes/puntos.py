@@ -373,10 +373,12 @@ def detalle(id):
 
     hoy_str = obtener_hora_bogota().strftime('%Y-%m-%d')
     asesores = Asesor.query.filter_by(estado='Activo').order_by(Asesor.nombre.asc()).all()
+    puntos = Punto.query.order_by(Punto.nombre.asc()).all()
 
     return render_template(
         'puntos/detail.html',
         punto=punto,
+        puntos=puntos,
         transacciones=transacciones,
         productos_cartera=productos_cartera,
         cargos_registros=cargos_registros,
@@ -826,6 +828,20 @@ def editar_transaccion(t_id):
         elif asesor_id_str == '':
             transaccion.asesor_id = None
 
+    nuevo_punto_id_str = request.form.get('punto_id')
+    punto_cambiado = False
+    if nuevo_punto_id_str and nuevo_punto_id_str.isdigit():
+        nuevo_punto_id = int(nuevo_punto_id_str)
+        if nuevo_punto_id != punto_id:
+            nuevo_punto = Punto.query.get(nuevo_punto_id)
+            if nuevo_punto:
+                transaccion.punto_id = nuevo_punto.id
+                punto_cambiado = True
+                if transaccion.tipo_movimiento == 'cargo' and transaccion.sale_id:
+                    detalles_venta = SaleDetail.query.filter_by(sale_id=transaccion.sale_id, punto_id=punto_id).all()
+                    for det in detalles_venta:
+                        det.punto_id = nuevo_punto.id
+
     transaccion.descripcion = descripcion
     if transaccion.tipo_movimiento == 'abono':
         transaccion.metodo_pago = metodo_pago
@@ -856,15 +872,20 @@ def editar_transaccion(t_id):
             ).order_by(Expense.id.desc()).first()
 
         if gasto_asociado:
+            punto_actual = Punto.query.get(transaccion.punto_id)
+            punto_nombre_actual = (punto_actual.nombre if punto_actual else punto_nombre).strip()
             gasto_asociado.monto = transaccion.monto
             gasto_asociado.local_id = transaccion.local_id
             gasto_asociado.metodo_pago = transaccion.metodo_pago
             gasto_asociado.fecha_gasto = transaccion.fecha
-            gasto_asociado.descripcion = f"Abono a Punto {punto_nombre}" + (f" ({transaccion.descripcion})" if transaccion.descripcion else "")
+            gasto_asociado.descripcion = f"Abono a Punto {punto_nombre_actual}" + (f" ({transaccion.descripcion})" if transaccion.descripcion else "")
         
     try:
         db.session.commit()
-        flash('Transacción actualizada exitosamente.', 'success')
+        if punto_cambiado:
+            flash('Transacción actualizada y reasignada al nuevo Punto exitosamente.', 'success')
+        else:
+            flash('Transacción actualizada exitosamente.', 'success')
     except Exception as e:
         db.session.rollback()
         flash('Error al intentar actualizar la transacción.', 'danger')

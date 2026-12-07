@@ -182,9 +182,33 @@
                     <td class="align-middle py-3">
                         <div class="d-flex flex-column gap-1 text-start">
                             <span class="text-muted fw-semibold" style="font-size: 0.72rem; letter-spacing: 0.5px;">TICKET #{{ "%05d"|format(venta.id) }}</span>
-                            {% if venta.punto_transacciones %}
+                            {% set ns_punto = namespace(nombres=[], ids=[], tiene_manual=false) %}
+                            {% for pt in venta.punto_transacciones %}
+                                {% if pt.punto %}
+                                    {% if pt.punto.nombre not in ns_punto.nombres %}
+                                        {% set ns_punto.nombres = ns_punto.nombres + [pt.punto.nombre] %}
+                                    {% endif %}
+                                    {% if pt.punto_id not in ns_punto.ids %}
+                                        {% set ns_punto.ids = ns_punto.ids + [pt.punto_id] %}
+                                    {% endif %}
+                                {% endif %}
+                            {% endfor %}
+                            {% for det in venta.detalles %}
+                                {% if det.punto %}
+                                    {% if det.punto.nombre not in ns_punto.nombres %}
+                                        {% set ns_punto.nombres = ns_punto.nombres + [det.punto.nombre] %}
+                                    {% endif %}
+                                    {% if det.punto_id not in ns_punto.ids %}
+                                        {% set ns_punto.ids = ns_punto.ids + [det.punto_id] %}
+                                    {% endif %}
+                                {% endif %}
+                                {% if det.nombre_manual %}
+                                    {% set ns_punto.tiene_manual = true %}
+                                {% endif %}
+                            {% endfor %}
+                            {% if venta.punto_transacciones or ns_punto.nombres %}
                             <span class="badge bg-warning text-dark border border-warning rounded-pill px-2 py-0.5 mt-1 align-self-start" style="font-size: 0.65rem; font-weight: 700;">
-                                <i class="fa-solid fa-store me-1"></i>Punto Externo
+                                <i class="fa-solid fa-store me-1"></i>{% if ns_punto.nombres %}Punto: {{ ns_punto.nombres|join(', ') }}{% else %}Punto Externo{% endif %}
                             </span>
                             {% endif %}
                             <div class="lh-sm">
@@ -205,6 +229,9 @@
                                         </span>
                                         {% if det.precio_venta_final == 0 %}
                                             <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-1.5 py-0.5" style="font-size: 0.62rem; font-weight: 700;"><i class="fa-solid fa-gift me-0.5"></i>Regalo</span>
+                                        {% endif %}
+                                        {% if det.punto %}
+                                            <span class="badge bg-warning bg-opacity-25 text-dark border border-warning rounded-pill px-1.5 py-0.5" style="font-size: 0.62rem; font-weight: 700;"><i class="fa-solid fa-store me-1"></i>{{ det.punto.nombre }}</span>
                                         {% endif %}
                                     </div>
                                 {% endfor %}
@@ -282,6 +309,11 @@
                                 <i class="fa-solid fa-receipt me-1"></i> Ver Recibo
                             </a>
                             {% if current_user.rol == 'admin' %}
+                            {% if venta.punto_transacciones or ns_punto.nombres or ns_punto.tiene_manual %}
+                            <button type="button" class="btn btn-outline-warning btn-sm rounded-pill px-3 fw-bold shadow-sm w-100 text-dark" data-bs-toggle="modal" data-bs-target="#modalCambiarPunto{{ venta.id }}">
+                                <i class="fa-solid fa-store me-1"></i> Cambiar Punto
+                            </button>
+                            {% endif %}
                             <button type="button" class="btn btn-warning btn-sm rounded-pill px-3 fw-bold shadow-sm w-100 text-dark" data-bs-toggle="modal" data-bs-target="#modalEditarPago{{ venta.id }}">
                                 <i class="fa-solid fa-pen-to-square me-1"></i> Editar Pago
                             </button>
@@ -405,6 +437,57 @@
             </div>
         </div>
     </div>
+
+    {% set ns_modal = namespace(punto_ids=[]) %}
+    {% for pt in venta.punto_transacciones %}
+        {% if pt.punto_id and pt.punto_id not in ns_modal.punto_ids %}
+            {% set ns_modal.punto_ids = ns_modal.punto_ids + [pt.punto_id] %}
+        {% endif %}
+    {% endfor %}
+    {% for det in venta.detalles %}
+        {% if det.punto_id and det.punto_id not in ns_modal.punto_ids %}
+            {% set ns_modal.punto_ids = ns_modal.punto_ids + [det.punto_id] %}
+        {% endif %}
+    {% endfor %}
+    {% if venta.punto_transacciones or ns_modal.punto_ids or venta.detalles|selectattr('nombre_manual')|list %}
+    <!-- Modal Cambiar Punto -->
+    <div class="modal fade" id="modalCambiarPunto{{ venta.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow rounded-4">
+                <form action="{{ url_for('sales_bp.cambiar_punto', sale_id=venta.id) }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                    <input type="hidden" name="fecha_inicio" value="{{ fecha_inicio }}"/>
+                    <input type="hidden" name="fecha_fin" value="{{ fecha_fin }}"/>
+                    <input type="hidden" name="local" value="{{ active_local }}"/>
+                    <div class="modal-header bg-warning text-dark border-0">
+                        <h5 class="modal-title fw-bold">
+                            <i class="fa-solid fa-store me-2"></i> Reasignar Punto del Ticket #{{ "%05d"|format(venta.id) }}
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <p class="text-muted small mb-3">
+                            Selecciona el Punto correcto al que pertenece la deuda/cargo de los productos externos de esta venta.
+                        </p>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-muted">Punto Correcto *</label>
+                            <select name="nuevo_punto_id" class="form-select bg-light border-0 fw-semibold" required>
+                                <option value="">-- Seleccionar Punto --</option>
+                                {% for p in puntos %}
+                                    <option value="{{ p.id }}" {% if p.id in ns_modal.punto_ids %}selected{% endif %}>{{ p.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-warning rounded-pill px-4 fw-bold text-dark">Guardar Punto</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
     {% endfor %}
     
     <script>
