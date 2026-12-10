@@ -1,6 +1,6 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
-from models import db, Sale, SalePayment, ArqueoCaja, Expense, User, PuntoTransaction, Asesor
+from models import db, Sale, SalePayment, ArqueoCaja, Expense, User, PuntoTransaction, Asesor, CreditoAbono, CreditoVenta
 from decorators import admin_required
 from datetime import datetime, date
 from decimal import Decimal
@@ -88,6 +88,28 @@ def nuevo():
     ).order_by(Sale.fecha_venta.desc()).all()
 
     total_efectivo, total_transferencia, desglose_digital = calcular_totales_dia(ventas_del_dia)
+
+    # Sumar abonos posteriores de Crédito / Apartado recibidos en la fecha y local
+    abonos_credito_dia = CreditoAbono.query.join(CreditoVenta).filter(
+        CreditoAbono.es_inicial == False,
+        CreditoVenta.estado != 'Anulado',
+        db.func.date(CreditoAbono.fecha_abono) == fecha_seleccionada,
+        CreditoAbono.local_id == local_id_num
+    ).all()
+    for ab in abonos_credito_dia:
+        met_ab = (ab.metodo_pago or 'efectivo').lower().strip()
+        if met_ab in ['qr', 'llave']:
+            met_ab = 'qr_llave'
+        monto_ab = Decimal(str(ab.monto or 0))
+        if met_ab in desglose_digital:
+            desglose_digital[met_ab] += monto_ab
+        else:
+            desglose_digital['transferencia'] += monto_ab
+        if met_ab == 'efectivo':
+            total_efectivo += monto_ab
+        else:
+            desglose_digital['total_digital'] += monto_ab
+            total_transferencia += monto_ab
 
     # Calcular gastos automáticos del día exclusivamente para el local seleccionado
     gastos_diarios_registros = Expense.query.filter(

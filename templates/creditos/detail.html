@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+        <div>
+            <a href="{{ url_for('creditos_bp.index') }}" class="text-decoration-none text-muted small fw-bold">
+                <i class="fa-solid fa-arrow-left me-1"></i> Volver a Créditos / Apartados
+            </a>
+            <h2 class="fw-bolder m-0 mt-1" style="color: var(--brand-blue);">
+                Estado de Cuenta — {{ credito.cliente.nombre }}
+            </h2>
+            <small class="text-muted">Ticket #{{ "%05d"|format(credito.sale_id) }} · Sede D&L {{ credito.local_id }} · Creado: {{ credito.fecha_creacion.strftime('%d/%m/%Y %H:%M') }}</small>
+        </div>
+
+        <div class="d-flex gap-2 flex-wrap">
+            {% if whatsapp_url %}
+            <a href="{{ whatsapp_url }}" target="_blank" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm">
+                <i class="fa-brands fa-whatsapp me-1"></i> Enviar Recordatorio WhatsApp
+            </a>
+            {% endif %}
+            <button type="button" class="btn btn-outline-dark rounded-pill px-3 fw-bold" onclick="navigator.clipboard.writeText('{{ link_publico }}'); alert('Enlace público copiado al portapapeles.');">
+                <i class="fa-solid fa-link me-1"></i> Copiar Link Público
+            </button>
+            <a href="{{ link_publico }}" target="_blank" class="btn btn-outline-primary rounded-pill px-3 fw-bold">
+                <i class="fa-solid fa-up-right-from-square me-1"></i> Ver Vista Cliente
+            </a>
+        </div>
+    </div>
+
+    <!-- Tarjeta Resumen Financiero y Datos del Cliente -->
+    <div class="col-lg-5 mb-4">
+        <div class="card card-custom p-4 h-100">
+            <h5 class="fw-bold mb-3"><i class="fa-solid fa-user me-2 text-primary"></i>Datos del Cliente</h5>
+            <div class="mb-2"><strong>Nombre:</strong> {{ credito.cliente.nombre }}</div>
+            <div class="mb-2"><strong>Cédula / NIT:</strong> {{ credito.cliente.documento }}</div>
+            <div class="mb-2"><strong>WhatsApp:</strong> <span class="text-success fw-bold">{{ credito.cliente.telefono }}</span></div>
+            {% if credito.asesor %}
+            <div class="mb-3"><strong>Asesor:</strong> {{ credito.asesor.nombre }}</div>
+            {% endif %}
+
+            <hr>
+            <h6 class="fw-bold text-uppercase text-muted small mb-2">Resumen del Apartado</h6>
+            <div class="d-flex justify-content-between mb-1">
+                <span>Total Productos:</span>
+                <strong class="fs-5">${{ credito.monto_total|cop }}</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-1 text-success">
+                <span>Total Abonado:</span>
+                <strong class="fs-5">${{ credito.total_abonado|cop }}</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-2 {{ 'text-danger' if credito.saldo_pendiente > 0 else 'text-success' }}">
+                <span class="fw-bold">Saldo Pendiente:</span>
+                <strong class="fs-4">${{ credito.saldo_pendiente|cop }}</strong>
+            </div>
+            <div class="progress mb-3" style="height: 10px;">
+                <div class="progress-bar {{ 'bg-success' if credito.saldo_pendiente == 0 else 'bg-warning' }}" style="width: {{ credito.porcentaje_pagado }}%;"></div>
+            </div>
+
+            <!-- Estado de Entrega -->
+            <div class="p-3 rounded-3 mb-3 {{ 'bg-success bg-opacity-10 border border-success' if credito.entregado else ('bg-primary bg-opacity-10 border border-primary' if credito.saldo_pendiente == 0 else 'bg-warning bg-opacity-10 border border-warning') }}">
+                {% if credito.estado == 'Anulado' %}
+                    <strong class="text-danger"><i class="fa-solid fa-ban me-1"></i> Apartado Anulado</strong>
+                {% elif credito.entregado %}
+                    <strong class="text-success"><i class="fa-solid fa-check-double me-1"></i> Producto Entregado</strong>
+                    <div class="small text-muted">Entregado el {{ credito.fecha_entrega.strftime('%d/%m/%Y %H:%M') if credito.fecha_entrega else '' }}</div>
+                {% elif credito.saldo_pendiente == 0 %}
+                    <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                        <strong class="text-primary"><i class="fa-solid fa-box-open me-1"></i> Pagado 100% — Listo para Entregar</strong>
+                        <form method="POST" action="{{ url_for('creditos_bp.marcar_entregado', id=credito.id) }}" class="m-0">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                            <button type="submit" class="btn btn-success btn-sm rounded-pill px-3 fw-bold">
+                                <i class="fa-solid fa-check me-1"></i> Marcar Entregado
+                            </button>
+                        </form>
+                    </div>
+                {% else %}
+                    <strong class="text-dark"><i class="fa-solid fa-lock me-1 text-warning"></i> Producto Retenido</strong>
+                    <div class="small text-muted">No se entrega hasta completar el 100% del pago.</div>
+                {% endif %}
+            </div>
+
+            <!-- Programar Fecha Próximo Pago -->
+            {% if credito.estado != 'Anulado' and not credito.entregado %}
+            <form method="POST" action="{{ url_for('creditos_bp.actualizar_proximo_pago', id=credito.id) }}" class="p-3 bg-light rounded-3 mb-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <label class="form-label fw-bold small text-dark"><i class="fa-regular fa-calendar-check me-1 text-primary"></i>Fecha para Siguiente Pago</label>
+                <div class="input-group input-group-sm mb-2">
+                    <input type="date" name="fecha_proximo_pago" class="form-control" value="{{ credito.fecha_proximo_pago.strftime('%Y-%m-%d') if credito.fecha_proximo_pago else '' }}">
+                    <button type="submit" class="btn btn-primary fw-bold">Guardar Fecha</button>
+                </div>
+                <input type="text" name="observaciones" class="form-control form-control-sm" value="{{ credito.observaciones or '' }}" placeholder="Observaciones / acuerdo de pago...">
+            </form>
+            {% endif %}
+
+            {% if credito.estado != 'Anulado' and not credito.entregado %}
+            <form method="POST" action="{{ url_for('creditos_bp.anular', id=credito.id) }}" onsubmit="return confirm('¿Seguro que deseas ANULAR este apartado y devolver los productos al inventario?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill w-100 fw-bold">
+                    <i class="fa-solid fa-ban me-1"></i> Anular Apartado y Devolver Stock
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Columna Derecha: Productos + Registrar Abono + Historial de Abonos -->
+    <div class="col-lg-7">
+        <!-- Productos Apartados -->
+        <div class="card card-custom p-4 mb-4">
+            <h5 class="fw-bold mb-3"><i class="fa-solid fa-box me-2 text-warning"></i>Productos Apartados</h5>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="bg-light">
+                        <tr>
+                            <th>Producto</th>
+                            <th class="text-center">Cant.</th>
+                            <th class="text-end">Precio Unit.</th>
+                            <th class="text-end">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if credito.venta and credito.venta.detalles %}
+                            {% for det in credito.venta.detalles %}
+                            <tr>
+                                <td class="fw-semibold">
+                                    {{ det.nombre_manual or (det.producto.nombre if det.producto else 'Producto') }}
+                                    {% if det.variante %}<small class="text-muted">({{ det.variante.nombre_variante }})</small>{% endif %}
+                                </td>
+                                <td class="text-center">{{ det.cantidad_vendida }}</td>
+                                <td class="text-end">${{ det.precio_venta_final|cop }}</td>
+                                <td class="text-end fw-bold">${{ det.subtotal|cop }}</td>
+                            </tr>
+                            {% endfor %}
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Formulario Nuevo Abono -->
+        {% if credito.estado != 'Anulado' and credito.saldo_pendiente > 0 %}
+        <div class="card card-custom p-4 mb-4 border-start border-4 border-success">
+            <h5 class="fw-bold text-success mb-3"><i class="fa-solid fa-circle-plus me-2"></i>Registrar Nuevo Abono</h5>
+            <form method="POST" action="{{ url_for('creditos_bp.abonar', id=credito.id) }}" class="row g-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <div class="col-md-6">
+                    <label class="form-label fw-bold small">Monto del Abono ($) *</label>
+                    <input type="number" name="monto" class="form-control fw-bold" min="1" max="{{ credito.saldo_pendiente|int }}" step="100" required placeholder="Máx: {{ credito.saldo_pendiente|int }}">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-bold small">Método de Pago *</label>
+                    <select name="metodo_pago" class="form-select" required>
+                        <option value="efectivo">💵 Efectivo</option>
+                        <option value="nequi">📱 Nequi</option>
+                        <option value="bancolombia">🏦 Bancolombia</option>
+                        <option value="daviplata">📱 Daviplata</option>
+                        <option value="bold">💳 Bold</option>
+                        <option value="addi">🛍️ Addi</option>
+                        <option value="qr_llave">🔑 QR / Llave</option>
+                    </select>
+                </div>
+                {% if current_user.rol == 'admin' %}
+                <div class="col-md-4">
+                    <label class="form-label fw-bold small">Sede que Recibe</label>
+                    <select name="local_id" class="form-select">
+                        <option value="1" {% if credito.local_id == 1 %}selected{% endif %}>D&L 1</option>
+                        <option value="2" {% if credito.local_id == 2 %}selected{% endif %}>D&L 2</option>
+                        <option value="3" {% if credito.local_id == 3 %}selected{% endif %}>D&L 3</option>
+                    </select>
+                </div>
+                {% endif %}
+                <div class="col-md-4">
+                    <label class="form-label fw-bold small">Asesor</label>
+                    <select name="asesor_id" class="form-select">
+                        {% for a in asesores %}
+                        <option value="{{ a.id }}" {% if credito.asesor_id == a.id %}selected{% endif %}>{{ a.nombre }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-bold small">Próx. Pago (si queda saldo)</label>
+                    <input type="date" name="fecha_proximo_pago" class="form-control">
+                </div>
+                <div class="col-12">
+                    <input type="text" name="observacion" class="form-control" placeholder="Nota / observación del abono (opcional)">
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold">
+                        <i class="fa-solid fa-check me-1"></i> Guardar Abono
+                    </button>
+                </div>
+            </form>
+        </div>
+        {% endif %}
+
+        <!-- Historial de Abonos -->
+        <div class="card card-custom p-4">
+            <h5 class="fw-bold mb-3"><i class="fa-solid fa-receipt me-2 text-primary"></i>Historial de Abonos</h5>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0">
+                    <thead class="bg-light">
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Tipo</th>
+                            <th>Método</th>
+                            <th>Sede</th>
+                            <th class="text-end">Monto</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ab in credito.abonos %}
+                        <tr>
+                            <td class="small">{{ ab.fecha_abono.strftime('%d/%m/%Y %H:%M') }}</td>
+                            <td>
+                                {% if ab.es_inicial %}
+                                    <span class="badge bg-primary bg-opacity-10 text-primary">Inicial</span>
+                                {% else %}
+                                    <span class="badge bg-success bg-opacity-10 text-success">Abono</span>
+                                {% endif %}
+                            </td>
+                            <td class="small text-uppercase fw-semibold">{{ ab.metodo_pago }}</td>
+                            <td class="small">D&L {{ ab.local_id }}</td>
+                            <td class="text-end fw-bold text-success">${{ ab.monto|cop }}</td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-3">No se han registrado abonos todavía.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

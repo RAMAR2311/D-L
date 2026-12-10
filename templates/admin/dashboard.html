@@ -166,6 +166,13 @@
             </div>
             <h5 class="text-brand-black fw-bold mb-1">Registro de Ventas</h5>
             <h2 class="fw-bolder text-success mb-1">{{ conteo_ventas }} <span class="fs-6 fw-normal text-muted">ventas</span></h2>
+            {% if conteo_abonos_credito and conteo_abonos_credito > 0 %}
+            <div class="mb-1">
+                <span class="badge bg-warning text-dark rounded-pill px-2 py-1" style="font-size: 0.72rem;">
+                    <i class="fa-solid fa-hand-holding-dollar me-1"></i>+{{ conteo_abonos_credito }} abono(s) crédito (${{ total_abonos_credito|cop }})
+                </span>
+            </div>
+            {% endif %}
             <p class="text-muted small mb-0"><i class="fa-solid fa-clock-rotate-left me-1"></i> Auditoría de transacciones</p>
             <div class="mt-auto pt-3">
                 <a href="{{ url_for('sales_bp.historial', local=active_local) }}" class="btn btn-success text-white w-100 rounded-pill shadow-sm fw-bold">

@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+        <div>
+            <h2 class="fw-bolder m-0" style="color: var(--brand-blue);">
+                <i class="fa-solid fa-hand-holding-dollar me-2"></i>Créditos y Apartados (Plan Separe)
+            </h2>
+            <small class="text-muted">Control de apartados, abonos, fechas de próximo pago y entregas</small>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            {% if current_user.rol == 'admin' %}
+            <div class="btn-group shadow-sm rounded-pill overflow-hidden border bg-white" role="group">
+                <a href="{{ url_for('creditos_bp.index', local='central', estado=estado_filtro, q=q) }}" class="btn btn-sm {% if active_local == 'central' %}btn-dark fw-bold{% else %}btn-outline-dark{% endif %} px-3">Central</a>
+                <a href="{{ url_for('creditos_bp.index', local='1', estado=estado_filtro, q=q) }}" class="btn btn-sm {% if active_local == '1' %}btn-primary fw-bold{% else %}btn-outline-primary{% endif %} px-3">D&L 1</a>
+                <a href="{{ url_for('creditos_bp.index', local='2', estado=estado_filtro, q=q) }}" class="btn btn-sm {% if active_local == '2' %}btn-info text-white fw-bold{% else %}btn-outline-info{% endif %} px-3">D&L 2</a>
+                <a href="{{ url_for('creditos_bp.index', local='3', estado=estado_filtro, q=q) }}" class="btn btn-sm {% if active_local == '3' %}btn-success fw-bold{% else %}btn-outline-success{% endif %} px-3">D&L 3</a>
+            </div>
+            {% endif %}
+            <a href="{{ url_for('sales_bp.caja_visual') }}" class="btn btn-blue rounded-pill px-4 fw-bold shadow-sm">
+                <i class="fa-solid fa-cash-register me-1"></i> Nuevo Apartado en Caja
+            </a>
+        </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="col-6 col-md-3 mb-3">
+        <div class="card card-custom h-100 p-3 border-start border-4 border-primary">
+            <small class="text-muted fw-bold text-uppercase" style="font-size: 0.72rem;">Cartera por Cobrar</small>
+            <h4 class="fw-bolder text-primary m-0 mt-1">${{ total_cartera|cop }}</h4>
+        </div>
+    </div>
+    <div class="col-6 col-md-3 mb-3">
+        <div class="card card-custom h-100 p-3 border-start border-4 border-warning">
+            <small class="text-muted fw-bold text-uppercase" style="font-size: 0.72rem;">Apartados Activos</small>
+            <h4 class="fw-bolder text-dark m-0 mt-1">{{ conteo_pendientes }}</h4>
+        </div>
+    </div>
+    <div class="col-6 col-md-3 mb-3">
+        <div class="card card-custom h-100 p-3 border-start border-4 border-success">
+            <small class="text-muted fw-bold text-uppercase" style="font-size: 0.72rem;">Listos para Entregar</small>
+            <h4 class="fw-bolder text-success m-0 mt-1">{{ conteo_listos_entrega }}</h4>
+        </div>
+    </div>
+    <div class="col-6 col-md-3 mb-3">
+        <div class="card card-custom h-100 p-3 border-start border-4 border-danger">
+            <small class="text-muted fw-bold text-uppercase" style="font-size: 0.72rem;">Pagos Hoy / Vencidos</small>
+            <h4 class="fw-bolder text-danger m-0 mt-1">{{ conteo_proximos_vencer }}</h4>
+        </div>
+    </div>
+
+    <!-- Buscador y Filtros -->
+    <div class="col-12">
+        <div class="card card-custom p-3 mb-3">
+            <form method="GET" action="{{ url_for('creditos_bp.index') }}" class="row g-2 align-items-center">
+                <input type="hidden" name="local" value="{{ active_local }}">
+                <div class="col-md-5">
+                    <input type="text" name="q" value="{{ q }}" class="form-control bg-light border-0" placeholder="Buscar por nombre, cédula o WhatsApp...">
+                </div>
+                <div class="col-md-4">
+                    <select name="estado" class="form-select bg-light border-0 fw-semibold">
+                        <option value="activos" {% if estado_filtro == 'activos' %}selected{% endif %}>Activos (Pendientes + Listos)</option>
+                        <option value="pendientes" {% if estado_filtro == 'pendientes' %}selected{% endif %}>Solo con Saldo Pendiente</option>
+                        <option value="listos" {% if estado_filtro == 'listos' %}selected{% endif %}>Pagados (Listos para Entregar)</option>
+                        <option value="entregados" {% if estado_filtro == 'entregados' %}selected{% endif %}>Entregados</option>
+                        <option value="anulados" {% if estado_filtro == 'anulados' %}selected{% endif %}>Anulados</option>
+                        <option value="todos" {% if estado_filtro == 'todos' %}selected{% endif %}>Todos</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold flex-grow-1">
+                        <i class="fa-solid fa-magnifying-glass me-1"></i> Filtrar
+                    </button>
+                    {% if q %}
+                    <a href="{{ url_for('creditos_bp.index', local=active_local) }}" class="btn btn-outline-secondary rounded-pill px-3">Limpiar</a>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="card card-custom p-0 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover table-striped table-custom mb-0">
+            <thead class="bg-light">
+                <tr>
+                    <th>CLIENTE</th>
+                    <th>PRODUCTOS APARTADOS</th>
+                    <th class="text-center">PROGRESO / SALDO</th>
+                    <th class="text-center">PRÓXIMO PAGO</th>
+                    <th class="text-center">ESTADO ENTREGA</th>
+                    <th class="text-center">ACCIONES</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in creditos %}
+                <tr>
+                    <td class="align-middle">
+                        <div class="fw-bold text-dark">{{ c.cliente.nombre }}</div>
+                        <small class="text-muted d-block">CC/NIT: {{ c.cliente.documento }}</small>
+                        <small class="text-success fw-semibold"><i class="fa-brands fa-whatsapp me-1"></i>{{ c.cliente.telefono }}</small>
+                    </td>
+                    <td class="align-middle">
+                        <span class="badge bg-secondary mb-1">Ticket #{{ "%05d"|format(c.sale_id) }}</span>
+                        <span class="badge bg-light text-dark border mb-1">D&L {{ c.local_id }}</span>
+                        {% if c.venta and c.venta.detalles %}
+                            {% for det in c.venta.detalles %}
+                            <div class="small fw-semibold text-dark">
+                                {{ det.cantidad_vendida }}x {{ det.nombre_manual or (det.producto.nombre if det.producto else 'Producto') }}
+                                {% if det.variante %}({{ det.variante.nombre_variante }}){% endif %}
+                            </div>
+                            {% endfor %}
+                        {% endif %}
+                    </td>
+                    <td class="align-middle text-center" style="min-width: 170px;">
+                        <div class="small text-muted">Total: <strong>${{ c.monto_total|cop }}</strong></div>
+                        <div class="small text-success">Abonado: <strong>${{ c.total_abonado|cop }}</strong></div>
+                        <div class="fw-bolder {{ 'text-danger' if c.saldo_pendiente > 0 else 'text-success' }}">
+                            Saldo: ${{ c.saldo_pendiente|cop }}
+                        </div>
+                        <div class="progress mt-1" style="height: 6px;">
+                            <div class="progress-bar {{ 'bg-success' if c.saldo_pendiente == 0 else 'bg-warning' }}" style="width: {{ c.porcentaje_pagado }}%;"></div>
+                        </div>
+                    </td>
+                    <td class="align-middle text-center">
+                        {% if c.estado == 'Anulado' %}
+                            <span class="text-muted small">—</span>
+                        {% elif c.saldo_pendiente == 0 %}
+                            <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-2">Pagado 100%</span>
+                        {% elif c.fecha_proximo_pago %}
+                            {% if c.fecha_proximo_pago < hoy %}
+                                <span class="badge bg-danger rounded-pill px-2 py-1"><i class="fa-solid fa-triangle-exclamation me-1"></i>Vencido: {{ c.fecha_proximo_pago.strftime('%d/%m/%Y') }}</span>
+                            {% elif c.fecha_proximo_pago == hoy %}
+                                <span class="badge bg-warning text-dark rounded-pill px-2 py-1"><i class="fa-solid fa-bell me-1"></i>Hoy: {{ c.fecha_proximo_pago.strftime('%d/%m/%Y') }}</span>
+                            {% else %}
+                                <span class="badge bg-info bg-opacity-10 text-dark border border-info rounded-pill px-2 py-1">{{ c.fecha_proximo_pago.strftime('%d/%m/%Y') }}</span>
+                            {% endif %}
+                        {% else %}
+                            <span class="text-muted small">Sin fecha</span>
+                        {% endif %}
+                    </td>
+                    <td class="align-middle text-center">
+                        {% if c.estado == 'Anulado' %}
+                            <span class="badge bg-danger rounded-pill px-3 py-1">Anulado</span>
+                        {% elif c.entregado %}
+                            <span class="badge bg-success rounded-pill px-3 py-1"><i class="fa-solid fa-check-double me-1"></i>Entregado</span>
+                        {% elif c.saldo_pendiente == 0 %}
+                            <span class="badge bg-primary rounded-pill px-3 py-1"><i class="fa-solid fa-box-open me-1"></i>Listo para Entregar</span>
+                        {% else %}
+                            <span class="badge bg-warning text-dark rounded-pill px-3 py-1"><i class="fa-solid fa-lock me-1"></i>Retenido</span>
+                        {% endif %}
+                    </td>
+                    <td class="align-middle text-center">
+                        <a href="{{ url_for('creditos_bp.detalle', id=c.id) }}" class="btn btn-sm btn-dark rounded-pill px-3 fw-bold">
+                            <i class="fa-solid fa-file-invoice-dollar me-1"></i> Estado de Cuenta
+                        </a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="text-center py-5 text-muted">
+                        <i class="fa-solid fa-hand-holding-dollar fs-1 mb-2 d-block"></i>
+                        No hay apartados registrados con los filtros actuales.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

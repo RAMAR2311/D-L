@@ -218,6 +218,19 @@ def dashboard():
     total_ventas = sum(v.monto_total for v in ventas_list) if ventas_list else 0.0
     conteo_ventas = len(ventas_list)
 
+    # 1b. Abonos de Crédito / Apartado recibidos en el período
+    from models import CreditoAbono, CreditoVenta
+    query_abonos_cred = CreditoAbono.query.join(CreditoVenta).filter(
+        CreditoAbono.fecha_abono >= inicio_periodo,
+        CreditoAbono.es_inicial == False,
+        CreditoVenta.estado != 'Anulado'
+    )
+    if active_local != 'central':
+        query_abonos_cred = query_abonos_cred.filter(CreditoAbono.local_id == int(active_local))
+    abonos_cred_list = query_abonos_cred.all()
+    conteo_abonos_credito = len(abonos_cred_list)
+    total_abonos_credito = sum((Decimal(str(a.monto or 0)) for a in abonos_cred_list), Decimal('0.00'))
+
     # 2. Métrica Gastos por Local o General
     query_expenses = Expense.query.filter(Expense.fecha_gasto >= inicio_periodo)
     if active_local != 'central':
@@ -339,6 +352,8 @@ def dashboard():
         periodo=periodo,
         total_ventas=total_ventas,
         conteo_ventas=conteo_ventas,
+        conteo_abonos_credito=conteo_abonos_credito,
+        total_abonos_credito=total_abonos_credito,
         total_gastos=total_gastos,
         conteo_gastos=conteo_gastos,
         total_proveedores=total_proveedores,

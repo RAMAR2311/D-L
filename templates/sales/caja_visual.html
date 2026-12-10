@@ -272,7 +272,77 @@
                     <option value="bold">💳 Bold</option>
                     <option value="addi">🛍️ Addi</option>
                     <option value="qr_llave">🔑 QR / Llave</option>
+                    <option value="credito">📋 Crédito / Apartado (Plan Separe)</option>
                 </select>
+            </div>
+
+            <!-- Sección Crédito / Apartado (oculta por defecto) -->
+            <div id="credito_section" class="p-3 rounded-3 mb-3 border border-warning bg-warning bg-opacity-10" style="display: none;">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-bold small text-dark"><i class="fa-solid fa-user-tag me-1 text-warning"></i>Datos del Cliente (Apartado)</span>
+                    <button type="button" class="btn btn-sm btn-outline-dark rounded-pill py-0 px-2" style="font-size: 0.72rem;" onclick="toggleNuevoClienteCredito()">
+                        <i class="fa-solid fa-user-plus me-1"></i>Nuevo / Limpiar
+                    </button>
+                </div>
+
+                <!-- Buscador de cliente existente -->
+                <div class="position-relative mb-2">
+                    <input type="text" id="credito_cliente_search" class="form-control form-control-sm bg-white border-0 shadow-sm" placeholder="Buscar cliente por nombre o cédula..." autocomplete="off">
+                    <input type="hidden" id="credito_cliente_id" value="">
+                    <div id="credito_cliente_results" class="list-group position-absolute w-100 shadow-sm" style="z-index: 1050; display: none; max-height: 180px; overflow-y: auto;"></div>
+                </div>
+                <div id="credito_cliente_selected_badge" class="alert alert-success py-1 px-2 mb-2 small fw-bold d-none justify-content-between align-items-center">
+                    <span id="credito_cliente_selected_text"></span>
+                    <button type="button" class="btn-close btn-sm" onclick="limpiarClienteCreditoSeleccionado()" style="font-size: 0.65rem;"></button>
+                </div>
+
+                <!-- Campos para cliente nuevo -->
+                <div id="credito_nuevo_cliente_fields">
+                    <div class="row g-2 mb-2">
+                        <div class="col-12">
+                            <input type="text" id="credito_cli_nombre" class="form-control form-control-sm bg-white border-0" placeholder="Nombre completo del cliente *">
+                        </div>
+                        <div class="col-6">
+                            <input type="text" id="credito_cli_documento" class="form-control form-control-sm bg-white border-0" placeholder="Cédula / NIT *">
+                        </div>
+                        <div class="col-6">
+                            <input type="text" id="credito_cli_telefono" class="form-control form-control-sm bg-white border-0" placeholder="WhatsApp / Celular *">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label fw-bold text-dark mb-0" style="font-size: 0.72rem;">Abono Inicial ($)</label>
+                        <input type="number" id="credito_abono_inicial" class="form-control form-control-sm bg-white border-0 fw-bold" min="0" step="100" value="0" placeholder="0">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label fw-bold text-dark mb-0" style="font-size: 0.72rem;">Recibido en</label>
+                        <select id="credito_metodo_inicial" class="form-select form-select-sm bg-white border-0">
+                            <option value="efectivo">💵 Efectivo</option>
+                            <option value="nequi">📱 Nequi</option>
+                            <option value="bancolombia">🏦 Bancolombia</option>
+                            <option value="daviplata">📱 Daviplata</option>
+                            <option value="bold">💳 Bold</option>
+                            <option value="addi">🛍️ Addi</option>
+                            <option value="qr_llave">🔑 QR / Llave</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label fw-bold text-dark mb-0" style="font-size: 0.72rem;">Próx. Pago (opcional)</label>
+                        <input type="date" id="credito_fecha_proximo_pago" class="form-control form-control-sm bg-white border-0">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label fw-bold text-dark mb-0" style="font-size: 0.72rem;">Nota (opcional)</label>
+                        <input type="text" id="credito_observaciones" class="form-control form-control-sm bg-white border-0" placeholder="Ej: Entrega al pagar">
+                    </div>
+                </div>
+                <div class="mt-2 text-muted" style="font-size: 0.7rem;">
+                    <i class="fa-solid fa-lock me-1 text-warning"></i>El producto queda apartado y <strong>no se entrega</strong> hasta completar el 100%.
+                </div>
             </div>
 
             <!-- Modo 2: Pago Dividido/Mixto (oculto por defecto) -->
@@ -1275,7 +1345,26 @@
         }
 
         const esMixto = document.getElementById('toggle_pago_mixto').checked;
+        const metodoUnicoVal = document.getElementById('metodo-pago') ? document.getElementById('metodo-pago').value : 'efectivo';
+        const esCredito = !esMixto && metodoUnicoVal === 'credito';
         const granTotal = obtenerGranTotal();
+
+        if (esCredito) {
+            const cliId = document.getElementById('credito_cliente_id').value;
+            const cliNom = document.getElementById('credito_cli_nombre').value.trim();
+            const cliDoc = document.getElementById('credito_cli_documento').value.trim();
+            const cliTel = document.getElementById('credito_cli_telefono').value.trim();
+            if (!cliId && (!cliNom || !cliDoc || !cliTel)) {
+                return alert('⚠️ Para ventas a Crédito / Apartado debes seleccionar un cliente existente o ingresar Nombre, Cédula y WhatsApp.');
+            }
+            const abonoIni = parseFloat(document.getElementById('credito_abono_inicial').value || '0');
+            if (isNaN(abonoIni) || abonoIni < 0) {
+                return alert('⚠️ El abono inicial no puede ser negativo.');
+            }
+            if (Math.round(abonoIni) > Math.round(granTotal)) {
+                return alert('⚠️ El abono inicial no puede ser mayor al total de la venta.');
+            }
+        }
 
         if (esMixto) {
             let sumaPagos = 0;
@@ -1316,6 +1405,13 @@
         let metodoTxt = '';
         if (esMixto) {
             metodoTxt = 'Dividido (' + pagosMixtos.map(p => `${p.metodo_pago.toUpperCase()}: ${formatoCOP(p.monto)}`).join(', ') + ')';
+        } else if (esCredito) {
+            const abonoIni = parseFloat(document.getElementById('credito_abono_inicial').value || '0');
+            const saldoCred = Math.max(0, Math.round(granTotal) - Math.round(abonoIni));
+            const cliLabel = document.getElementById('credito_cliente_id').value
+                ? document.getElementById('credito_cliente_selected_text').innerText
+                : document.getElementById('credito_cli_nombre').value.trim();
+            metodoTxt = `Crédito / Apartado (${cliLabel}) | Inicial: ${formatoCOP(abonoIni)} | Saldo: ${formatoCOP(saldoCred)}`;
         } else {
             const metodoSelect = document.getElementById('metodo-pago');
             metodoTxt = metodoSelect ? metodoSelect.options[metodoSelect.selectedIndex].text : 'Efectivo';
@@ -1356,7 +1452,10 @@
 
         const granTotal = obtenerGranTotal();
         const esMixto = document.getElementById('toggle_pago_mixto').checked;
+        const metodoPagoUnico = document.getElementById('metodo-pago').value;
+        const esCredito = !esMixto && metodoPagoUnico === 'credito';
         let pagosPayload = [];
+        let creditoPayload = null;
 
         if (esMixto) {
             for (let i = 0; i < pagosMixtos.length; i++) {
@@ -1366,10 +1465,27 @@
                     monto: Math.round(p.monto)
                 });
             }
+        } else if (esCredito) {
+            const abonoIni = Math.round(parseFloat(document.getElementById('credito_abono_inicial').value || '0'));
+            const metodoIni = document.getElementById('credito_metodo_inicial').value;
+            if (abonoIni > 0) {
+                pagosPayload.push({ metodo_pago: metodoIni, monto: abonoIni });
+            }
+            creditoPayload = {
+                cliente_id: document.getElementById('credito_cliente_id').value || null,
+                nuevo_cliente: {
+                    nombre: document.getElementById('credito_cli_nombre').value.trim(),
+                    documento: document.getElementById('credito_cli_documento').value.trim(),
+                    telefono: document.getElementById('credito_cli_telefono').value.trim()
+                },
+                abono_inicial: abonoIni,
+                metodo_inicial: metodoIni,
+                fecha_proximo_pago: document.getElementById('credito_fecha_proximo_pago').value || null,
+                observaciones: document.getElementById('credito_observaciones').value.trim()
+            };
         } else {
-            const metodoPago = document.getElementById('metodo-pago').value;
             pagosPayload.push({
-                metodo_pago: metodoPago,
+                metodo_pago: metodoPagoUnico,
                 monto: Math.round(granTotal)
             });
         }
@@ -1394,6 +1510,8 @@
                 observacion_traslado: item.observacion_traslado || null
             })),
             pagos: pagosPayload,
+            es_credito: esCredito,
+            credito: creditoPayload,
             fecha_venta: document.getElementById('fecha_venta_input') ? document.getElementById('fecha_venta_input').value : null,
             cliente: null
         };
@@ -1451,6 +1569,99 @@
         } else {
             wrapper.style.display = 'none';
         }
+    }
+
+    // --- Lógica Crédito / Apartado en POS ---
+    const selectMetodoPago = document.getElementById('metodo-pago');
+    const creditoSection = document.getElementById('credito_section');
+    const toggleMixtoEl = document.getElementById('toggle_pago_mixto');
+    if (selectMetodoPago && creditoSection) {
+        selectMetodoPago.addEventListener('change', function() {
+            const isCred = this.value === 'credito';
+            creditoSection.style.display = isCred ? 'block' : 'none';
+            if (toggleMixtoEl) {
+                toggleMixtoEl.disabled = isCred;
+                if (isCred && toggleMixtoEl.checked) {
+                    toggleMixtoEl.checked = false;
+                    toggleMixtoEl.dispatchEvent(new Event('change'));
+                }
+            }
+        });
+    }
+
+    function toggleNuevoClienteCredito() {
+        limpiarClienteCreditoSeleccionado();
+        const nom = document.getElementById('credito_cli_nombre');
+        if (nom) nom.focus();
+    }
+
+    function limpiarClienteCreditoSeleccionado() {
+        document.getElementById('credito_cliente_id').value = '';
+        document.getElementById('credito_cliente_search').value = '';
+        document.getElementById('credito_cliente_results').style.display = 'none';
+        const badge = document.getElementById('credito_cliente_selected_badge');
+        badge.classList.add('d-none');
+        badge.classList.remove('d-flex');
+        document.getElementById('credito_nuevo_cliente_fields').style.display = 'block';
+    }
+
+    function seleccionarClienteCredito(cli) {
+        document.getElementById('credito_cliente_id').value = cli.id;
+        document.getElementById('credito_cliente_selected_text').innerText = `${cli.nombre} (${cli.documento}) · ${cli.telefono}`;
+        const badge = document.getElementById('credito_cliente_selected_badge');
+        badge.classList.remove('d-none');
+        badge.classList.add('d-flex');
+        document.getElementById('credito_cliente_results').style.display = 'none';
+        document.getElementById('credito_nuevo_cliente_fields').style.display = 'none';
+    }
+
+    let timeoutBuscarCliente = null;
+    const inputBuscarCliente = document.getElementById('credito_cliente_search');
+    if (inputBuscarCliente) {
+        inputBuscarCliente.addEventListener('input', function() {
+            clearTimeout(timeoutBuscarCliente);
+            const q = this.value.trim();
+            const resultsBox = document.getElementById('credito_cliente_results');
+            if (q.length < 2) {
+                resultsBox.style.display = 'none';
+                return;
+            }
+            timeoutBuscarCliente = setTimeout(async () => {
+                try {
+                    const res = await fetch(`/creditos/api/clientes?q=${encodeURIComponent(q)}`);
+                    const clientes = await res.json();
+                    if (!clientes.length) {
+                        resultsBox.innerHTML = '<div class="list-group-item small text-muted">Sin resultados. Llena los datos abajo para registrarlo.</div>';
+                        resultsBox.style.display = 'block';
+                        setTimeout(() => {
+                            if (resultsBox.innerText.includes('Sin resultados')) {
+                                resultsBox.style.display = 'none';
+                            }
+                        }, 2000);
+                    } else {
+                        resultsBox.innerHTML = '';
+                        clientes.forEach(c => {
+                            const btn = document.createElement('button');
+                            btn.type = 'button';
+                            btn.className = 'list-group-item list-group-item-action py-1 px-2 small';
+                            btn.innerHTML = `<strong>${c.nombre}</strong> <span class="text-muted">(${c.documento})</span><br><small class="text-success"><i class="fa-brands fa-whatsapp me-1"></i>${c.telefono}</small>`;
+                            btn.onclick = () => seleccionarClienteCredito(c);
+                            resultsBox.appendChild(btn);
+                        });
+                        resultsBox.style.display = 'block';
+                    }
+                } catch (e) {
+                    resultsBox.style.display = 'none';
+                }
+            }, 250);
+        });
+
+        document.addEventListener('click', function(ev) {
+            const resultsBox = document.getElementById('credito_cliente_results');
+            if (resultsBox && !inputBuscarCliente.contains(ev.target) && !resultsBox.contains(ev.target)) {
+                resultsBox.style.display = 'none';
+            }
+        });
     }
 
     function addPuntoItemToCart() {

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Estado de Cuenta — D&L</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #f8fafc 0%, #eef2f7 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+        .account-card {
+            border-radius: 20px;
+            border: 2px solid #1e293b;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+            background: #ffffff;
+        }
+    </style>
+</head>
+<body class="py-4 px-3">
+<div class="container" style="max-width: 640px;">
+    <div class="account-card p-4">
+        <div class="text-center border-bottom pb-3 mb-3">
+            <img src="{{ url_for('static', filename='img/DL.png') }}" alt="D&L" style="max-height: 56px;" class="mb-2">
+            <h4 class="fw-bolder m-0 text-dark">Estado de Cuenta — Apartado</h4>
+            <small class="text-muted">Ticket #{{ "%05d"|format(credito.sale_id) }} · Sede D&L {{ credito.local_id }}</small>
+        </div>
+
+        <div class="mb-3">
+            <div class="small text-muted text-uppercase fw-bold">Cliente</div>
+            <div class="fs-5 fw-bold text-dark">{{ credito.cliente.nombre }}</div>
+            <div class="small text-muted">Doc: {{ credito.cliente.documento }}</div>
+        </div>
+
+        <!-- Estado de Entrega -->
+        <div class="p-3 rounded-3 mb-3 {{ 'bg-danger bg-opacity-10 border border-danger' if credito.estado == 'Anulado' else ('bg-success bg-opacity-10 border border-success' if credito.entregado else ('bg-primary bg-opacity-10 border border-primary' if credito.saldo_pendiente == 0 else 'bg-warning bg-opacity-10 border border-warning')) }}">
+            {% if credito.estado == 'Anulado' %}
+                <strong class="text-danger"><i class="fa-solid fa-ban me-1"></i> Apartado Anulado</strong>
+            {% elif credito.entregado %}
+                <strong class="text-success"><i class="fa-solid fa-check-double me-1"></i> Producto Entregado</strong>
+            {% elif credito.saldo_pendiente == 0 %}
+                <strong class="text-primary"><i class="fa-solid fa-box-open me-1"></i> ¡Pagado al 100%! Listo para reclamar en tienda.</strong>
+            {% else %}
+                <strong class="text-dark"><i class="fa-solid fa-lock me-1 text-warning"></i> Producto Apartado</strong>
+                <div class="small text-muted">Se entrega una vez completado el 100% del pago.</div>
+            {% endif %}
+        </div>
+
+        <!-- Totales -->
+        <div class="row g-2 text-center mb-3">
+            <div class="col-4">
+                <div class="p-2 rounded-3 bg-light">
+                    <small class="text-muted d-block">Total</small>
+                    <strong class="text-dark">${{ credito.monto_total|cop }}</strong>
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="p-2 rounded-3 bg-success bg-opacity-10">
+                    <small class="text-success d-block">Abonado</small>
+                    <strong class="text-success">${{ credito.total_abonado|cop }}</strong>
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="p-2 rounded-3 bg-danger bg-opacity-10">
+                    <small class="text-danger d-block">Pendiente</small>
+                    <strong class="text-danger">${{ credito.saldo_pendiente|cop }}</strong>
+                </div>
+            </div>
+        </div>
+
+        <div class="progress mb-3" style="height: 10px;">
+            <div class="progress-bar {{ 'bg-success' if credito.saldo_pendiente == 0 else 'bg-warning' }}" style="width: {{ credito.porcentaje_pagado }}%;"></div>
+        </div>
+
+        {% if credito.fecha_proximo_pago and credito.saldo_pendiente > 0 and credito.estado != 'Anulado' %}
+        <div class="alert alert-info py-2 px-3 small fw-semibold mb-3">
+            <i class="fa-regular fa-calendar me-1"></i> Próximo pago programado: <strong>{{ credito.fecha_proximo_pago.strftime('%d/%m/%Y') }}</strong>
+        </div>
+        {% endif %}
+
+        <!-- Productos -->
+        <h6 class="fw-bold text-uppercase small text-muted mb-2">Productos Apartados</h6>
+        <ul class="list-group list-group-flush mb-3">
+            {% if credito.venta and credito.venta.detalles %}
+                {% for det in credito.venta.detalles %}
+                <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                    <span>
+                        <span class="badge bg-secondary me-1">{{ det.cantidad_vendida }}x</span>
+                        {{ det.nombre_manual or (det.producto.nombre if det.producto else 'Producto') }}
+                        {% if det.variante %}<small class="text-muted">({{ det.variante.nombre_variante }})</small>{% endif %}
+                    </span>
+                    <strong>${{ det.subtotal|cop }}</strong>
+                </li>
+                {% endfor %}
+            {% endif %}
+        </ul>
+
+        <!-- Abonos -->
+        <h6 class="fw-bold text-uppercase small text-muted mb-2">Historial de Abonos</h6>
+        <ul class="list-group list-group-flush">
+            {% for ab in credito.abonos %}
+            <li class="list-group-item px-0 d-flex justify-content-between align-items-center small">
+                <span>
+                    {{ ab.fecha_abono.strftime('%d/%m/%Y %H:%M') }} · <span class="text-uppercase fw-semibold">{{ ab.metodo_pago }}</span>
+                    {% if ab.es_inicial %}<span class="badge bg-primary bg-opacity-10 text-primary ms-1">Inicial</span>{% endif %}
+                </span>
+                <strong class="text-success">+${{ ab.monto|cop }}</strong>
+            </li>
+            {% else %}
+            <li class="list-group-item px-0 text-muted small">Sin abonos registrados.</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+</body>
+</html>

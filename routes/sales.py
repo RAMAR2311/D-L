@@ -1,6 +1,6 @@
 from flask import Blueprint, request, jsonify, flash, redirect, render_template, abort, url_for, session
 from flask_login import login_required, current_user
-from models import db, Product, ProductVariant, Sale, SaleDetail, SalePayment, Expense, User, Punto, PuntoTransaction, Asesor, obtener_hora_bogota
+from models import db, Product, ProductVariant, Sale, SaleDetail, SalePayment, Expense, User, Punto, PuntoTransaction, Asesor, ClienteCredito, CreditoVenta, CreditoAbono, obtener_hora_bogota
 from decorators import admin_required
 from decimal import Decimal
 from datetime import datetime, timedelta
@@ -23,17 +23,21 @@ def procesar_venta():
     items = data.get('items', [])
     pagos_data = data.get('pagos', [])  # Nuevo: array de pagos mixtos
     metodo_pago_legacy = data.get('metodo_pago', 'efectivo')  # Retrocompatibilidad
+    es_credito = bool(data.get('es_credito', False))
+    credito_data = data.get('credito') or {}
     
     if not items:
         return jsonify({'error': 'No se enviaron productos para la venta'}), 400
 
     # Si no se envían pagos en el nuevo formato, crear uno único con el método legacy
-    if not pagos_data:
+    if not pagos_data and not es_credito:
         pagos_data = [{'metodo_pago': metodo_pago_legacy, 'monto': None}]  # monto=None se llenará con el total
 
     try:
         # Determinar el método de pago principal (para la columna legacy de retrocompatibilidad)
-        if len(pagos_data) == 1:
+        if es_credito:
+            metodo_pago_principal = 'credito'
+        elif len(pagos_data) == 1:
             metodo_pago_principal = pagos_data[0].get('metodo_pago', 'efectivo')
         else:
             metodo_pago_principal = 'mixto'
@@ -299,41 +303,136 @@ def procesar_venta():
                 monto_total += (precio_venta_final * cantidad_vendida)
 
         nueva_venta.monto_total = monto_total
+        credito_creado_id = None
 
-        # Registrar los pagos mixtos en la tabla sale_payments
-        total_pagos = Decimal('0.00')
-        for pago_info in pagos_data:
-            metodo = pago_info.get('metodo_pago', 'efectivo')
-            monto_pago = pago_info.get('monto')
-            
-            if monto_pago is None:
-                # Si solo hay un pago sin monto explícito, asignar el total completo
-                monto_pago = monto_total
+        if es_credito:
+            # Validar/obtener cliente de crédito
+            cliente_id_raw = credito_data.get('cliente_id')
+            nuevo_cli = credito_data.get('nuevo_cliente') or {}
+            cliente_obj = None
+
+            if cliente_id_raw:
+                cliente_obj = ClienteCredito.query.get(int(cliente_id_raw))
+                if not cliente_obj:
+                    raise ValueError("El cliente seleccionado para el crédito no existe.")
             else:
-                monto_pago = Decimal(str(monto_pago))
-            
-            if monto_pago <= 0:
-                raise ValueError(f"El monto del pago por '{metodo}' debe ser mayor a 0.")
-            
-            pago = SalePayment(
-                sale_id=nueva_venta.id,
-                metodo_pago=metodo,
-                monto=monto_pago
-            )
-            db.session.add(pago)
-            total_pagos += monto_pago
+                cli_nombre = (nuevo_cli.get('nombre') or '').strip()
+                cli_doc = (nuevo_cli.get('documento') or '').strip()
+                cli_tel = (nuevo_cli.get('telefono') or '').strip()
+                cli_email = (nuevo_cli.get('email') or '').strip() or None
+                cli_dir = (nuevo_cli.get('direccion') or '').strip() or None
 
-        # Validar que la suma de pagos cubra el total de la venta
-        if total_pagos != monto_total:
-            raise ValueError(f"La suma de los pagos (${total_pagos}) no coincide con el total de la venta (${monto_total}). Diferencia: ${monto_total - total_pagos}.")
+                if not cli_nombre or not cli_doc or not cli_tel:
+                    raise ValueError("Para ventas a Crédito / Apartado debes ingresar Nombre, Cédula/Documento y WhatsApp del cliente.")
+
+                cliente_obj = ClienteCredito.query.filter_by(documento=cli_doc).first()
+                if not cliente_obj:
+                    cliente_obj = ClienteCredito(
+                        nombre=cli_nombre,
+                        documento=cli_doc,
+                        telefono=cli_tel,
+                        email=cli_email,
+                        direccion=cli_dir,
+                        local_id=local_id_venta,
+                        creado_por_id=current_user.id
+                    )
+                    db.session.add(cliente_obj)
+                    db.session.flush()
+
+            abono_inicial = Decimal(str(credito_data.get('abono_inicial', '0') or '0'))
+            if abono_inicial < Decimal('0.00'):
+                raise ValueError("El abono inicial no puede ser negativo.")
+            if abono_inicial > monto_total:
+                raise ValueError(f"El abono inicial (${abono_inicial:,.0f}) no puede superar el total del apartado (${monto_total:,.0f}).")
+
+            metodo_inicial = (credito_data.get('metodo_inicial') or 'efectivo').strip().lower()
+            if metodo_inicial == 'credito':
+                metodo_inicial = 'efectivo'
+
+            fecha_prox_obj = None
+            fecha_prox_str = (credito_data.get('fecha_proximo_pago') or '').strip()
+            if fecha_prox_str:
+                try:
+                    fecha_prox_obj = datetime.strptime(fecha_prox_str, '%Y-%m-%d').date()
+                except ValueError:
+                    pass
+
+            observaciones_cred = (credito_data.get('observaciones') or '').strip() or None
+
+            estado_cred = 'Pagado' if abono_inicial >= monto_total else 'Pendiente'
+            nuevo_credito = CreditoVenta(
+                sale_id=nueva_venta.id,
+                cliente_id=cliente_obj.id,
+                local_id=local_id_venta,
+                vendedor_id=current_user.id,
+                asesor_id=asesor_id_val,
+                monto_total=monto_total,
+                estado=estado_cred,
+                entregado=False,
+                fecha_proximo_pago=fecha_prox_obj,
+                observaciones=observaciones_cred,
+                fecha_creacion=fecha_venta_obj
+            )
+            db.session.add(nuevo_credito)
+            db.session.flush()
+            credito_creado_id = nuevo_credito.id
+
+            if abono_inicial > Decimal('0.00'):
+                pago_inicial = SalePayment(
+                    sale_id=nueva_venta.id,
+                    metodo_pago=metodo_inicial,
+                    monto=abono_inicial
+                )
+                db.session.add(pago_inicial)
+
+                abono_reg = CreditoAbono(
+                    credito_id=nuevo_credito.id,
+                    usuario_id=current_user.id,
+                    asesor_id=asesor_id_val,
+                    local_id=local_id_venta,
+                    monto=abono_inicial,
+                    metodo_pago=metodo_inicial,
+                    es_inicial=True,
+                    observacion=f"Cuota inicial Apartado Ticket #{nueva_venta.id:05d}",
+                    fecha_abono=fecha_venta_obj
+                )
+                db.session.add(abono_reg)
+        else:
+            # Registrar los pagos mixtos en la tabla sale_payments
+            total_pagos = Decimal('0.00')
+            for pago_info in pagos_data:
+                metodo = pago_info.get('metodo_pago', 'efectivo')
+                monto_pago = pago_info.get('monto')
+                
+                if monto_pago is None:
+                    # Si solo hay un pago sin monto explícito, asignar el total completo
+                    monto_pago = monto_total
+                else:
+                    monto_pago = Decimal(str(monto_pago))
+                
+                if monto_pago <= 0:
+                    raise ValueError(f"El monto del pago por '{metodo}' debe ser mayor a 0.")
+                
+                pago = SalePayment(
+                    sale_id=nueva_venta.id,
+                    metodo_pago=metodo,
+                    monto=monto_pago
+                )
+                db.session.add(pago)
+                total_pagos += monto_pago
+
+            # Validar que la suma de pagos cubra el total de la venta
+            if total_pagos != monto_total:
+                raise ValueError(f"La suma de los pagos (${total_pagos}) no coincide con el total de la venta (${monto_total}). Diferencia: ${monto_total - total_pagos}.")
 
 
         db.session.commit()
         
         return jsonify({
             'success': True, 
-            'message': 'Venta registrada e inventario descontado con éxito.',
+            'message': 'Apartado / Crédito registrado con éxito.' if es_credito else 'Venta registrada e inventario descontado con éxito.',
             'sale_id': nueva_venta.id,
+            'credito_id': credito_creado_id,
             'total': str(monto_total)
         }), 201
 
@@ -451,6 +550,7 @@ def historial():
     # Optimización: eager loading (evita N+1 con joinedload y selectinload)
     query = Sale.query.options(
         joinedload(Sale.vendedor),
+        joinedload(Sale.credito).joinedload(CreditoVenta.cliente),
         selectinload(Sale.detalles).selectinload(SaleDetail.producto),
         selectinload(Sale.detalles).selectinload(SaleDetail.variante),
         selectinload(Sale.detalles).selectinload(SaleDetail.punto),
@@ -526,11 +626,49 @@ def historial():
             elif met == 'transferencia':
                 total_transferencia_legacy += v.monto_total
 
+    # Abonos posteriores de Crédito / Apartado recibidos en el rango de fechas
+    query_abonos_cred = CreditoAbono.query.join(CreditoVenta).options(
+        joinedload(CreditoAbono.credito).joinedload(CreditoVenta.cliente),
+        joinedload(CreditoAbono.asesor),
+        joinedload(CreditoAbono.usuario)
+    ).filter(
+        CreditoAbono.es_inicial == False,
+        CreditoVenta.estado != 'Anulado'
+    )
+    if active_local != 'central':
+        query_abonos_cred = query_abonos_cred.filter(CreditoAbono.local_id == int(active_local))
+    if fecha_inicio:
+        query_abonos_cred = query_abonos_cred.filter(CreditoAbono.fecha_abono >= inicio_dt)
+    if fecha_fin:
+        query_abonos_cred = query_abonos_cred.filter(CreditoAbono.fecha_abono < fin_dt + timedelta(days=1))
+    abonos_credito = query_abonos_cred.order_by(CreditoAbono.fecha_abono.desc()).all()
+
+    for ab in abonos_credito:
+        met = (ab.metodo_pago or 'efectivo').lower().strip()
+        monto_ab = Decimal(str(ab.monto or 0))
+        if met == 'efectivo':
+            total_efectivo += monto_ab
+        elif met == 'nequi':
+            total_nequi += monto_ab
+        elif met == 'bancolombia':
+            total_bancolombia += monto_ab
+        elif met == 'daviplata':
+            total_daviplata += monto_ab
+        elif met == 'bold':
+            total_bold += monto_ab
+        elif met == 'addi':
+            total_addi += monto_ab
+        elif met in ['qr_llave', 'qr', 'llave']:
+            total_qr_llave += monto_ab
+        elif met == 'transferencia':
+            total_transferencia_legacy += monto_ab
+
     # Envío al Engine de HTML
     asesores = Asesor.query.filter_by(estado='Activo').order_by(Asesor.nombre.asc()).all()
     puntos = Punto.query.order_by(Punto.nombre.asc()).all()
     return render_template('sales/historial.html', 
                            ventas=ventas, 
+                           abonos_credito=abonos_credito,
                            asesores=asesores,
                            puntos=puntos,
                            total_efectivo=total_efectivo,
@@ -705,6 +843,10 @@ def eliminar_venta(sale_id):
         traslados = StockTransfer.query.filter_by(sale_id=venta.id).all()
         for traslado in traslados:
             db.session.delete(traslado)
+
+        # Eliminar registro de Crédito / Apartado si existe
+        if venta.credito:
+            db.session.delete(venta.credito)
             
         # Eliminar Venta y Detalles (Cascada)
         db.session.delete(venta)

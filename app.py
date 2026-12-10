@@ -81,6 +81,10 @@ def create_app():
     from routes.maneos import maneos_bp
     app.register_blueprint(maneos_bp, url_prefix='/maneos')
 
+    # Registro de Blueprint Créditos / Apartados
+    from routes.creditos import creditos_bp
+    app.register_blueprint(creditos_bp)
+
 
     @app.template_filter('cop')
     def cop_filter(value):

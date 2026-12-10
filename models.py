@@ -3,6 +3,7 @@ from flask_login import UserMixin
 from datetime import datetime
 from decimal import Decimal
 import pytz
+import secrets
 
 db = SQLAlchemy()
 
@@ -703,6 +704,104 @@ class TreasuryAdjustment(db.Model):
 
     def __init__(self, **kwargs):
         super(TreasuryAdjustment, self).__init__(**kwargs)
+
+
+class ClienteCredito(db.Model):
+    """Clientes exclusivos para ventas a Crédito / Plan Separe en POS (separados de Bodega)."""
+    __tablename__ = 'clientes_credito'
+
+    id = db.Column(db.Integer, primary_key=True)
+    nombre = db.Column(db.String(150), nullable=False)
+    documento = db.Column(db.String(50), unique=True, nullable=False, index=True)
+    telefono = db.Column(db.String(50), nullable=False)
+    email = db.Column(db.String(120), nullable=True)
+    direccion = db.Column(db.String(255), nullable=True)
+    observaciones = db.Column(db.Text, nullable=True)
+    local_id = db.Column(db.Integer, nullable=True, default=1)
+    creado_por_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    fecha_registro = db.Column(db.DateTime, default=obtener_hora_bogota)
+
+    creditos = db.relationship('CreditoVenta', backref='cliente', lazy=True)
+
+    def __init__(self, **kwargs):
+        super(ClienteCredito, self).__init__(**kwargs)
+
+    @property
+    def deuda_total(self):
+        return sum(
+            (c.saldo_pendiente for c in self.creditos if c.estado != 'Anulado'),
+            Decimal('0.00')
+        )
+
+
+class CreditoVenta(db.Model):
+    """Registro de venta a Crédito / Apartado (Plan Separe) vinculada a una Sale."""
+    __tablename__ = 'creditos_venta'
+
+    id = db.Column(db.Integer, primary_key=True)
+    sale_id = db.Column(db.Integer, db.ForeignKey('sales.id'), nullable=False, unique=True)
+    cliente_id = db.Column(db.Integer, db.ForeignKey('clientes_credito.id'), nullable=False)
+    local_id = db.Column(db.Integer, nullable=False, default=1)
+    vendedor_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    asesor_id = db.Column(db.Integer, db.ForeignKey('asesores.id'), nullable=True)
+    monto_total = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    estado = db.Column(db.String(30), nullable=False, default='Pendiente')  # Pendiente, Pagado, Entregado, Anulado
+    entregado = db.Column(db.Boolean, nullable=False, default=False)
+    fecha_entrega = db.Column(db.DateTime, nullable=True)
+    fecha_proximo_pago = db.Column(db.Date, nullable=True)
+    token_publico = db.Column(db.String(64), unique=True, nullable=False, index=True, default=lambda: secrets.token_urlsafe(24))
+    observaciones = db.Column(db.Text, nullable=True)
+    fecha_creacion = db.Column(db.DateTime, default=obtener_hora_bogota)
+
+    venta = db.relationship('Sale', backref=db.backref('credito', uselist=False, lazy=True), lazy=True)
+    vendedor = db.relationship('User', backref='creditos_creados', lazy=True)
+    asesor = db.relationship('Asesor', backref='creditos_asesor', lazy=True)
+    abonos = db.relationship('CreditoAbono', backref='credito', lazy=True, cascade='all, delete-orphan', order_by='CreditoAbono.fecha_abono.desc()')
+
+    def __init__(self, **kwargs):
+        if 'token_publico' not in kwargs or not kwargs.get('token_publico'):
+            kwargs['token_publico'] = secrets.token_urlsafe(24)
+        super(CreditoVenta, self).__init__(**kwargs)
+
+    @property
+    def total_abonado(self):
+        return sum((Decimal(str(a.monto or 0)) for a in self.abonos), Decimal('0.00'))
+
+    @property
+    def saldo_pendiente(self):
+        total = Decimal(str(self.monto_total or 0))
+        pend = total - self.total_abonado
+        return pend if pend > Decimal('0.00') else Decimal('0.00')
+
+    @property
+    def porcentaje_pagado(self):
+        total = Decimal(str(self.monto_total or 0))
+        if total <= 0:
+            return 100
+        pct = int((self.total_abonado / total) * 100)
+        return min(pct, 100)
+
+
+class CreditoAbono(db.Model):
+    """Abonos (inicial y posteriores) realizados a un Crédito / Apartado."""
+    __tablename__ = 'creditos_abonos'
+
+    id = db.Column(db.Integer, primary_key=True)
+    credito_id = db.Column(db.Integer, db.ForeignKey('creditos_venta.id'), nullable=False)
+    usuario_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    asesor_id = db.Column(db.Integer, db.ForeignKey('asesores.id'), nullable=True)
+    local_id = db.Column(db.Integer, nullable=False, default=1)
+    monto = db.Column(db.Numeric(12, 2), nullable=False)
+    metodo_pago = db.Column(db.String(50), nullable=False, default='efectivo')
+    es_inicial = db.Column(db.Boolean, nullable=False, default=False)
+    observacion = db.Column(db.String(255), nullable=True)
+    fecha_abono = db.Column(db.DateTime, default=obtener_hora_bogota)
+
+    usuario = db.relationship('User', backref='abonos_credito_registrados', lazy=True)
+    asesor = db.relationship('Asesor', backref='abonos_credito_asesor', lazy=True)
+
+    def __init__(self, **kwargs):
+        super(CreditoAbono, self).__init__(**kwargs)
 
 
 
