@@ -29,16 +29,16 @@
 <!-- Selector de Inventario por Sede (4 Filtros) -->
 <div class="card card-custom p-2 mb-4 border-0 shadow-sm bg-white">
     <div class="nav nav-pills nav-justified gap-2" role="tablist">
-        <a href="{{ url_for('inventory_bp.index', local='central') }}" class="nav-link rounded-pill py-2 px-3 fw-bold border {% if active_local == 'central' %}active bg-dark text-white shadow-sm{% else %}bg-light text-dark hover-light{% endif %}">
+        <a href="{{ url_for('inventory_bp.index', local='central', product_id=selected_product_id, q=search_query or None) }}" class="nav-link rounded-pill py-2 px-3 fw-bold border {% if active_local == 'central' %}active bg-dark text-white shadow-sm{% else %}bg-light text-dark hover-light{% endif %}">
             <i class="fa-solid fa-cubes me-2"></i>1. Inventario Central (Consolidado)
         </a>
-        <a href="{{ url_for('inventory_bp.index', local='1') }}" class="nav-link rounded-pill py-2 px-3 fw-bold border {% if active_local == '1' %}active bg-primary text-white shadow-sm{% else %}bg-light text-dark hover-light{% endif %}">
+        <a href="{{ url_for('inventory_bp.index', local='1', product_id=selected_product_id, q=search_query or None) }}" class="nav-link rounded-pill py-2 px-3 fw-bold border {% if active_local == '1' %}active bg-primary text-white shadow-sm{% else %}bg-light text-dark hover-light{% endif %}">
             <i class="fa-solid fa-shop me-2"></i>2. Inventario D&L 1
         </a>
-        <a href="{{ url_for('inventory_bp.index', local='2') }}" class="nav-link rounded-pill py-2 px-3 fw-bold border {% if active_local == '2' %}active bg-info text-white shadow-sm{% else %}bg-light text-dark hover-light{% endif %}">
+        <a href="{{ url_for('inventory_bp.index', local='2', product_id=selected_product_id, q=search_query or None) }}" class="nav-link rounded-pill py-2 px-3 fw-bold border {% if active_local == '2' %}active bg-info text-white shadow-sm{% else %}bg-light text-dark hover-light{% endif %}">
             <i class="fa-solid fa-shop me-2"></i>3. Inventario D&L 2
         </a>
-        <a href="{{ url_for('inventory_bp.index', local='3') }}" class="nav-link rounded-pill py-2 px-3 fw-bold border {% if active_local == '3' %}active bg-success text-white shadow-sm{% else %}bg-light text-dark hover-light{% endif %}">
+        <a href="{{ url_for('inventory_bp.index', local='3', product_id=selected_product_id, q=search_query or None) }}" class="nav-link rounded-pill py-2 px-3 fw-bold border {% if active_local == '3' %}active bg-success text-white shadow-sm{% else %}bg-light text-dark hover-light{% endif %}">
             <i class="fa-solid fa-shop me-2"></i>4. Inventario D&L 3
         </a>
     </div>
@@ -109,7 +109,7 @@
         <div class="col-md-8 col-lg-6 position-relative">
             <div class="input-group input-group-lg shadow-sm rounded-pill border">
                 <span class="input-group-text bg-white border-0 ps-4"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
-                <input type="text" id="inventarioSearch" class="form-control border-0 bg-white shadow-none ps-2" placeholder="Busca por SKU o Nombre del producto..." autocomplete="off" style="border-radius: 0 50px 50px 0;">
+                <input type="text" id="inventarioSearch" class="form-control border-0 bg-white shadow-none ps-2" placeholder="Busca por SKU o Nombre del producto..." value="{{ selected_product.nombre if selected_product else (search_query or '') }}" autocomplete="off" style="border-radius: 0 50px 50px 0;">
                 <button class="btn btn-light border-0 px-3 text-muted" type="button" id="clearSearch" title="Limpiar búsqueda" style="border-radius: 0 50px 50px 0;">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
@@ -118,7 +118,12 @@
             <div id="searchDropdown" class="dropdown-menu shadow-lg border-0 w-100 p-0 mt-2 d-none" style="max-height: 400px; overflow-y: auto;">
             </div>
         </div>
-        <div class="col-md-4 col-lg-6 text-md-end mt-3 mt-md-0">
+        <div class="col-md-4 col-lg-6 text-md-end mt-3 mt-md-0 d-flex align-items-center justify-content-md-end gap-2 flex-wrap">
+            {% if selected_product_id or search_query %}
+                <a href="{{ url_for('inventory_bp.index', local=active_local) }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-bold">
+                    <i class="fa-solid fa-rotate-left me-1"></i> Ver todos
+                </a>
+            {% endif %}
             <small class="text-muted fw-bold text-uppercase" style="font-size: 0.75rem;">
                 Mostrando <span id="visibleCount" class="text-brand-pink">{{ productos|length }}</span>
                 de <strong>{{ total_productos }}</strong> productos
@@ -146,7 +151,7 @@
             <tbody>
                 {% for p in productos %}
                 {% set stock_actual = p.get_stock_local(active_local) %}
-                <tr>
+                <tr class="product-row" data-product-id="{{ p.id }}">
                     <td class="text-muted text-nowrap ps-4">
                         {% if p.variantes %}
                             <button class="btn btn-sm btn-light border me-1 rounded-circle shadow-sm p-1" style="width: 28px; height: 28px;" type="button" data-bs-toggle="collapse" data-bs-target="#collapseVariantes{{ p.id }}" aria-expanded="false" title="Ver Subcategorías">
@@ -245,7 +250,7 @@
                 </tr>
                 {% if p.variantes %}
                 <tr class="collapse bg-light" id="collapseVariantes{{ p.id }}">
-                    <td colspan="7" class="p-0 border-bottom border-dark border-opacity-10 shadow-inner">
+                    <td colspan="8" class="p-0 border-bottom border-dark border-opacity-10 shadow-inner">
                         <div class="p-3 bg-white" style="border-left: 4px solid var(--brand-pink); border-radius: 0 0 8px 8px;">
                             <table class="table table-sm table-borderless mb-0">
                                 <thead class="text-muted" style="font-size: 0.8rem; border-bottom: 1px solid #eee;">
@@ -285,7 +290,7 @@
                 {% endif %}
                 {% else %}
                 <tr>
-                    <td colspan="7" class="text-center py-5 text-muted">
+                    <td colspan="8" class="text-center py-5 text-muted">
                         <!-- Icono en Rosa Pastel -->
                         <i class="fa-solid fa-box-open fs-1 mb-3 text-brand-pink"></i>
                         <p class="mb-0">El inventario está vacío para esta selección.</p>
@@ -305,7 +310,7 @@
         <!-- Anterior -->
         <li class="page-item {% if not paginacion.has_prev %}disabled{% endif %}">
             <a class="page-link rounded-pill px-3 shadow-sm"
-               href="{% if paginacion.has_prev %}{{ url_for('inventory_bp.index', page=paginacion.prev_num, local=active_local) }}{% else %}#{% endif %}"
+               href="{% if paginacion.has_prev %}{{ url_for('inventory_bp.index', page=paginacion.prev_num, local=active_local, q=search_query or None) }}{% else %}#{% endif %}"
                aria-label="Anterior">
                 <i class="fa-solid fa-chevron-left"></i>
             </a>
@@ -316,7 +321,7 @@
             {% if p_num %}
                 <li class="page-item {% if p_num == paginacion.page %}active{% endif %}">
                     <a class="page-link rounded-pill px-3 shadow-sm"
-                       href="{{ url_for('inventory_bp.index', page=p_num, local=active_local) }}">{{ p_num }}</a>
+                       href="{{ url_for('inventory_bp.index', page=p_num, local=active_local, q=search_query or None) }}">{{ p_num }}</a>
                 </li>
             {% else %}
                 <li class="page-item disabled">
@@ -328,7 +333,7 @@
         <!-- Siguiente -->
         <li class="page-item {% if not paginacion.has_next %}disabled{% endif %}">
             <a class="page-link rounded-pill px-3 shadow-sm"
-               href="{% if paginacion.has_next %}{{ url_for('inventory_bp.index', page=paginacion.next_num, local=active_local) }}{% else %}#{% endif %}"
+               href="{% if paginacion.has_next %}{{ url_for('inventory_bp.index', page=paginacion.next_num, local=active_local, q=search_query or None) }}{% else %}#{% endif %}"
                aria-label="Siguiente">
                 <i class="fa-solid fa-chevron-right"></i>
             </a>
@@ -386,14 +391,17 @@ document.addEventListener('DOMContentLoaded', function() {
     const searchInput = document.getElementById('inventarioSearch');
     const clearBtn = document.getElementById('clearSearch');
     const dropdown = document.getElementById('searchDropdown');
-    const tableRows = document.querySelectorAll('tbody tr:not(.no-results)');
+    const tableRows = document.querySelectorAll('tbody tr.product-row');
     const visibleCount = document.getElementById('visibleCount');
     const tbody = document.querySelector('tbody');
+    const activeLocal = {{ active_local|tojson }};
+    const isServerFiltered = {{ (true if (selected_product_id or search_query) else false)|tojson }};
+    const baseInventoryUrl = {{ url_for('inventory_bp.index', local=active_local)|tojson }};
 
     // Crear fila de "No hay resultados" si no existe
     const noResultsRow = document.createElement('tr');
     noResultsRow.className = 'no-results d-none';
-    noResultsRow.innerHTML = `<td colspan="7" class="text-center py-5 text-muted">
+    noResultsRow.innerHTML = `<td colspan="8" class="text-center py-5 text-muted">
         <i class="fa-solid fa-magnifying-glass-minus fs-1 mb-3 opacity-25"></i>
         <p class="mb-0">No se encontraron productos que coincidan con tu búsqueda.</p>
     </td>`;
@@ -405,20 +413,26 @@ document.addEventListener('DOMContentLoaded', function() {
         const query = searchInput.value.toLowerCase().trim();
         
         // 1. Filtrado local de la tabla (lo que ya está cargado)
-        let matches = 0;
-        tableRows.forEach(row => {
-            const sku = row.cells[0].textContent.toLowerCase();
-            const nombre = row.cells[1].textContent.toLowerCase();
-            if (sku.includes(query) || nombre.includes(query)) {
-                row.classList.remove('d-none');
-                matches++;
-            } else {
-                row.classList.add('d-none');
-            }
-        });
-        visibleCount.textContent = matches;
-        if (matches === 0 && query !== '') noResultsRow.classList.remove('d-none');
-        else noResultsRow.classList.add('d-none');
+        if (!isServerFiltered) {
+            let matches = 0;
+            tableRows.forEach(row => {
+                const sku = row.cells[0].textContent.toLowerCase();
+                const nombre = row.cells[1].textContent.toLowerCase();
+                const prodId = row.getAttribute('data-product-id');
+                const collapseRow = prodId ? document.getElementById(`collapseVariantes${prodId}`) : null;
+                if (sku.includes(query) || nombre.includes(query)) {
+                    row.classList.remove('d-none');
+                    if (collapseRow) collapseRow.classList.remove('d-none');
+                    matches++;
+                } else {
+                    row.classList.add('d-none');
+                    if (collapseRow) collapseRow.classList.add('d-none');
+                }
+            });
+            visibleCount.textContent = matches;
+            if (matches === 0 && query !== '') noResultsRow.classList.remove('d-none');
+            else noResultsRow.classList.add('d-none');
+        }
 
         // 2. Búsqueda AJAX global para el "despliegue"
         clearTimeout(debounceTimer);
@@ -428,7 +442,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         debounceTimer = setTimeout(() => {
-            fetch(`/inventory/api/search?q=${encodeURIComponent(query)}`)
+            fetch(`/inventory/api/search?q=${encodeURIComponent(query)}&local=${encodeURIComponent(activeLocal)}`)
                 .then(response => response.json())
                 .then(data => {
                     if (data.length > 0) {
@@ -458,6 +472,19 @@ document.addEventListener('DOMContentLoaded', function() {
 
     searchInput.addEventListener('input', performSearch);
 
+    searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const q = searchInput.value.trim();
+            if (q) {
+                const separator = baseInventoryUrl.includes('?') ? '&' : '?';
+                window.location.href = `${baseInventoryUrl}${separator}q=${encodeURIComponent(q)}`;
+            } else if (isServerFiltered) {
+                window.location.href = baseInventoryUrl;
+            }
+        }
+    });
+
     // Ocultar dropdown al hacer click fuera
     document.addEventListener('click', (e) => {
         if (!searchInput.contains(e.target) && !dropdown.contains(e.target)) {
@@ -467,6 +494,10 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     clearBtn.addEventListener('click', () => {
+        if (isServerFiltered) {
+            window.location.href = baseInventoryUrl;
+            return;
+        }
         searchInput.value = '';
         performSearch();
         dropdown.classList.add('d-none');

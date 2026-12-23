@@ -10,6 +10,7 @@ from flask import current_app, Blueprint, render_template, request, redirect, ur
 from flask_login import login_required, current_user
 from models import db, Product, StockAdjustment, ProductVariant, LocalConfig
 from decorators import admin_required, admin_or_bodega_required
+from sqlalchemy import or_
 import pandas as pd
 from io import BytesIO
 
@@ -73,9 +74,24 @@ def index():
 
     page = request.args.get('page', 1, type=int)
     per_page = 20
+    product_id = request.args.get('product_id', type=int)
+    search_query = request.args.get('q', '').strip()
+
+    query = Product.query.filter_by(tipo_inventario=tipo)
+    selected_product = None
+    if product_id:
+        query = query.filter(Product.id == product_id)
+        selected_product = Product.query.filter_by(id=product_id, tipo_inventario=tipo).first()
+    elif search_query:
+        query = query.filter(
+            or_(
+                Product.sku.ilike(f'%{search_query}%'),
+                Product.nombre.ilike(f'%{search_query}%')
+            )
+        )
 
     # Paginación del listado principal
-    paginacion = Product.query.filter_by(tipo_inventario=tipo).order_by(Product.nombre).paginate(
+    paginacion = query.order_by(Product.nombre).paginate(
         page=page, per_page=per_page, error_out=False
     )
     productos = paginacion.items
@@ -122,7 +138,10 @@ def index():
         valor_sugerido=valor_sugerido,
         total_unidades_fisicas=total_unidades_fisicas,
         active_local=active_local,
-        local_configs=local_configs_map
+        local_configs=local_configs_map,
+        search_query=search_query,
+        selected_product_id=product_id,
+        selected_product=selected_product
     )
 
 @inventory_bp.route('/toggle-config-local', methods=['POST'])
@@ -954,7 +973,6 @@ def api_search():
     if len(query) < 1:
         return jsonify([])
     
-    from sqlalchemy import or_
     productos = Product.query.filter_by(tipo_inventario=tipo).filter(
         or_(
             Product.sku.ilike(f'%{query}%'),
@@ -973,7 +991,7 @@ def api_search():
             'stock_l2': p.get_stock_local('2'),
             'stock_l3': p.get_stock_local('3'),
             'stock_central': p.total_stock,
-            'url': url_for('inventory_bp.ver_producto', id=p.id)
+            'url': url_for('inventory_bp.index', local=active_local, product_id=p.id)
         })
     
     return jsonify(results)
